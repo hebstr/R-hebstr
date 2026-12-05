@@ -293,6 +293,9 @@ Options and the variable classification cache now live in an internal package st
 
 ## Bug fixes
 
+- `easy_out()` checks a list nested inside a list before writing any file, where only the top level was checked and an unsupported inner element aborted the call after its neighbours had been written.
+  Names that fold onto one filename across two levels, such as `sub_os` beside `sub = list(os = )`, now abort instead of one file overwriting the other.
+
 - `easy_out()` writes the PNG of a grob in the session font even when the grob declares an empty font family, where that PNG came out in the system sans while its SVG twin carried the configured font.
   An empty `fontfamily` is an explicit declaration, so it won over the family the PNG draw sets on its viewport, and only the SVG device resolved it onto the configured font.
   The empty families are now filled for that draw alone, and the grob the caller holds is left untouched.
@@ -334,7 +337,7 @@ Options and the variable classification cache now live in an internal package st
   `top_n` is honoured there too, the Word branch rendering the very rows `gt::gt_preview()` selects, ellipsis row included.
   That branch styles through `theme_ft()`, so it requires `set_opts()` where the `gt` branch does not.
 
-- `easy_out()` draws the PNG of a grid grob instead of rasterizing its SVG, so the two files carry the same type.
+- `easy_out()` draws the PNG of a grid grob instead of rasterizing its SVG, so the two files carry the same type for a family named explicitly.
   The raster came from rsvg, which resolves fonts through fontconfig alone and never reads the systemfonts registry the package fills, so a grob whose SVG was written in the package font came out in a fallback in its PNG on any machine that does not have the family installed.
   The defect was wider than the font: the ink box that trims a cropped grob was measured on that same raster, so the canvas of the **SVG** was itself computed from an image whose text was set in the wrong metrics.
   ragg reads the resolution svglite used, and the drawing is measured on it, cropped from it, and the SVG rewritten with the same fractions of the canvas.

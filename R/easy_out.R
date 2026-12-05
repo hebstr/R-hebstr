@@ -225,27 +225,19 @@ easy_out <- \(
   check_affix(suffix, "suffix")
   check_affix(sep, "sep")
 
-  # captured before the guards force x, after which enexpr() hands back the value
   x_expr <- enexpr(x)
   label <- as_label(x_expr)
 
-  # bare only: six of the supported classes are named lists themselves, so a
-  # class of its own marks one output rather than a list of them
   is_list <- is_bare_list(x)
 
-  # the guards run whatever export says: the same source feeds both renders, so
-  # a call has to fail the same way under the one that writes and the one that
-  # does not, rather than surfacing only when the file is wanted
   if (is_list) {
-    if (!is_named(x)) {
-      cli_abort("{.arg x} must be a named list.")
-    }
+    leaves <- .out_leaves(x, sep)
 
     if (is.null(filename)) {
       filename <- .out_label(x_expr)
     }
 
-    bases <- map_chr(names(x), ~ .out_name(paste0(filename, sep, .x)))
+    bases <- map_chr(paste0(filename, sep, names(leaves), recycle0 = TRUE), .out_name)
 
     if (anyDuplicated(bases)) {
       cli_abort(c(
@@ -255,14 +247,10 @@ easy_out <- \(
       ))
     }
 
-    # every element cleared before the first one is written, the guards being
-    # per-element while the folder they would leave behind is shared
-    for (nm in names(x)) {
-      .out_check(x[[nm]], pptx, nm)
+    for (i in seq_along(leaves)) {
+      .out_check(leaves[[i]], pptx, names(leaves)[[i]])
     }
   } else {
-    # before .out_label(), so that rejecting an object built at the call site
-    # names its class instead of asking for a filename first
     .out_check(x, pptx, label)
 
     if (is.null(filename)) {
@@ -278,15 +266,13 @@ easy_out <- \(
 
   clear_vars()
 
-  # asked once the export is decided, so a Word run needs no slide writer, and
-  # before any folder is created, so a declined install leaves nothing behind
   if (pptx) {
     check_installed("rvg", reason = "to write a PPTX slide.")
   }
 
   has_diagram <-
     if (is_list) {
-      any(map_lgl(x, inherits, "hebstr_diagram"))
+      any(map_lgl(leaves, inherits, "hebstr_diagram"))
     } else {
       inherits(x, "hebstr_diagram")
     }
@@ -302,14 +288,10 @@ easy_out <- \(
   }
 
   if (is_list) {
-    # derived once from the base name, so the elements share a folder
     subdir <- .out_subdir(filename, subdir)
 
-    # elements bound by name, so each announces itself instead of a loop variable
     frame <- env(current_env(), !!!x)
 
-    # for, not walk(): purrr wraps an element error in map()'s indexed condition,
-    # reporting a function the caller never called
     for (nm in names(x)) {
       eval_bare(
         expr(easy_out(
@@ -406,8 +388,6 @@ easy_out <- \(
       pull(value) |>
       unlist()
 
-    # "auto" is what gt carries for a table declaring nothing, so any other
-    # value is a declaration; only a pixel one can also size the viewport
     declared <- length(gt_width) == 1L && !identical(gt_width, "auto")
     gt_px <- as.numeric(str_extract(gt_width, "^([0-9.]+)px$", group = 1))
 
@@ -419,8 +399,6 @@ easy_out <- \(
       x <- x |> tab_options(table.width = px(width))
     }
 
-    # the stylesheet is all that travels with the file, so the faces ride
-    # inside it; Chrome reads them too, which carries the PNG with it
     faces <- .css_faces(.gt_family(x))
 
     if (!is.null(faces)) {
@@ -492,11 +470,6 @@ easy_out <- \(
 
     cli_progress_step("Creating PNG file")
 
-    # drawn again rather than rasterised from the SVG: rsvg resolves fonts
-    # through fontconfig alone, so a family the package registered or a reader
-    # supplied lands on a fallback there, silently. ragg reads the same
-    # systemfonts resolution svglite used, which is what keeps the two files
-    # showing the same type.
     ggsave(
       filename = to_png,
       plot = x,
@@ -540,7 +513,6 @@ easy_out <- \(
     )
 
     local({
-      # closing a device mid-unwind warns "Killing locked device", noise here
       on.exit(suppressWarnings(grDevices::dev.off()), add = TRUE)
       grid::grid.newpage()
       grid::grid.draw(x)
@@ -639,8 +611,6 @@ easy_out <- \(
     cli_progress_step("Creating HTML file")
 
     local({
-      # saveWidget resolves libdir against the working directory rather than
-      # the file, so its own cleanup misses a libdir written elsewhere
       withr::local_dir(out_dir)
       saveWidget(
         widget,
@@ -666,8 +636,6 @@ easy_out <- \(
 
       to_json <- fs::path(path, ext = "json")
 
-      # auto_unbox is what makes the I() marking of .dict_json() load-bearing:
-      # without it every scalar comes out as a one-element array instead
       write_json(
         x$json,
         path = to_json,
@@ -689,15 +657,25 @@ easy_out <- \(
   invisible(NULL)
 }
 
-# the coherence of the call, gathered so that the list branch can clear every
-# element before writing the first. Availability of a suggested package is not
-# checked here: it belongs to the run that writes, not to the call. A bare list
-# is left to the recursion, which checks the elements it fans out.
-.out_check <- \(x, pptx, label) {
-  if (is_bare_list(x)) {
-    return(invisible(NULL))
+.out_leaves <- \(x, sep, path = NULL) {
+  if (!is_bare_list(x)) {
+    return(set_names(list(x), path))
   }
 
+  if (!is_named(x)) {
+    cli_abort("{.arg x} must be a named list, as must any list inside it.")
+  }
+
+  leaves <- list()
+
+  for (nm in names(x)) {
+    leaves <- c(leaves, .out_leaves(x[[nm]], sep, paste(c(path, nm), collapse = sep)))
+  }
+
+  leaves
+}
+
+.out_check <- \(x, pptx, label) {
   is_supported <-
     is_ggplot(x) ||
     inherits(
@@ -763,8 +741,6 @@ easy_out <- \(
   .out_name(filename)
 }
 
-# the deparsed call of a piped or inline argument names the callee as much as
-# the object, and a folder is created from it, so it is refused rather than folded
 .out_label <- \(expr) {
   label <- as_label(expr)
 
@@ -798,8 +774,6 @@ easy_out <- \(
   name
 }
 
-# not str_to_kebab(), which splits letter-digit boundaries: a numeric token
-# belongs to the name it qualifies ("fig_km_5y" is one output, not five)
 .kebab <- \(x) {
   x |>
     str_replace_all("[^[:alnum:]]+", "-") |>
@@ -807,8 +781,6 @@ easy_out <- \(
     str_to_lower()
 }
 
-# selfcontained routes through pandoc, absent from a bare R install: the libdir
-# fallback keeps the widget readable rather than aborting the export
 .self_contained <- \() {
   if (is_installed("rmarkdown") && rmarkdown::pandoc_available()) {
     return(TRUE)
@@ -827,14 +799,8 @@ easy_out <- \(
   FALSE
 }
 
-# Excel caps a sheet name at 31 characters
 .out_sheet <- \(name) str_sub(name, 1, 31)
 
-# The clip rectangle is measured on a page that still reserves the scrollbar,
-# while captureBeyondViewport widens the viewport to paint: Chrome then rewraps
-# on those fifteen pixels and every full line loses its end, silently. Hiding
-# the bar beforehand makes the two widths agree. chromote's own
-# setScrollbarsHidden does not reflow, so it does not settle this.
 .out_shot <- \(png, to_html, to_png, width) {
   if (!png) {
     return(NULL)
@@ -846,16 +812,11 @@ easy_out <- \(
     width <- 950
   }
 
-  # the capture decorates an export already on disk, and the files of the
-  # dictionary are written after it: a missing browser or an unanswered
-  # navigation throws, and would take them down with it
   failed <- tryCatch(
     {
       session <- ChromoteSession$new(width = width, height = 800)
       on.exit(session$close(), add = TRUE)
 
-      # go_to(), not navigate() then loadEventFired(): the event is registered
-      # before the navigation, where the pair races it and times out on a fast load
       session$go_to(paste0(
         "file://",
         URLencode(as.character(fs::path_abs(to_html)))
@@ -865,7 +826,6 @@ easy_out <- \(
         "document.documentElement.style.overflowY = 'hidden'"
       )
 
-      # the widget is drawn by the script the page carries, after the load event
       session$screenshot(
         to_png,
         selector = ".html-widget",
@@ -879,8 +839,6 @@ easy_out <- \(
     error = \(cnd) cnd
   )
 
-  # chromote turns a failed capture into a warning, which would leave the
-  # banner announcing a file that was never written
   if (!is.null(failed) || !fs::file_exists(to_png)) {
     cli_warn(
       c(
@@ -897,8 +855,6 @@ easy_out <- \(
   to_png
 }
 
-# rvg names the font family in the slide rather than embedding it, so the
-# alias is what keeps the slide and the SVG on the same one
 .out_pptx <- \(pptx, path, draw, width, height) {
   if (!pptx) {
     return(NULL)
@@ -933,14 +889,6 @@ easy_out <- \(
 }
 
 
-# A run names one font and OOXML has no stack, so a family the reader has not
-# installed is replaced by whatever Word's metric matching returns. What the
-# document can say about it lives in two parts a themed flextable never
-# reaches, both written here: the faces themselves, embedded as obfuscated
-# parts, and the ordered alternatives of w:altName.
-#
-# body_add_flextable() defaults align to NULL, where save_as_docx() centres the
-# table and overrides the alignment the object carries.
 .out_docx <- \(x, path) {
   families <- .ft_families(x)
 
@@ -955,8 +903,6 @@ easy_out <- \(
 }
 
 
-# the family the object carries rather than the session default: easy_out()
-# receives a table someone else themed, possibly under another font
 .gt_family <- \(x) {
   family <-
     x[["_options"]] |>
@@ -977,8 +923,6 @@ easy_out <- \(
 
 
 .docx_embed <- \(doc, family) {
-  # the fallback families ship with Office on the reader's side, and embedding
-  # them would copy the writing machine's install into every document
   if (tolower(family) %in% tolower(.font_fallback)) {
     return(doc)
   }
@@ -993,11 +937,6 @@ easy_out <- \(
 }
 
 
-# w:altName is the only fallback OOXML defines, an ordered list the reader tries
-# before falling back on metric matching. Word honours it and LibreOffice does
-# not (measured), which is what the metric hints of a created entry are for: a
-# reader deaf to the list still lands on a variable-pitch sans rather than on a
-# serif. Nothing here is exposed by officer, hence the pass over the archive.
 .docx_alt_name <- \(path, families) {
   dir <- withr::local_tempdir()
   zip::unzip(path, exdir = dir)
@@ -1005,21 +944,13 @@ easy_out <- \(
   table <- fs::path(dir, "word", "fontTable.xml")
   doc <- xml2::read_xml(table)
 
-  # the prefix map is built rather than read from the document: officer
-  # redeclares the wordprocessing namespace on the nodes it adds, and
-  # xml_ns() then binds that one URI to w, w1 and w2, which makes every
-  # attribute read come back NA
   ns <- c(w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main")
   root <- xml2::xml_find_first(doc, "/w:fonts", ns)
 
-  # matched in R rather than through an XPath predicate, which a family name
-  # carrying a quote would break
   declared <- xml2::xml_find_all(doc, "//w:font", ns)
   named <- xml2::xml_attr(declared, "w:name", ns)
 
   walk(families, \(family) {
-    # the same ordered fallback the CSS stacks carry, in the comma-delimited
-    # form w:altName takes, less the family itself
     alt <- .font_fallback[!tolower(.font_fallback) %in% tolower(family)]
 
     if (!length(alt)) {
@@ -1032,7 +963,6 @@ easy_out <- \(
 
     if (is.null(node)) {
       node <- xml2::xml_add_child(root, "w:font", "w:name" = family)
-      # the CT_Font sequence orders altName first, then the metrics
       xml2::xml_add_child(node, "w:charset", "w:val" = "00")
       xml2::xml_add_child(node, "w:family", "w:val" = "swiss")
       xml2::xml_add_child(node, "w:pitch", "w:val" = "variable")
@@ -1045,14 +975,9 @@ easy_out <- \(
 
   xml2::write_xml(doc, table)
 
-  # written beside the target and moved over it: zip writes into the archive it
-  # is handed, so a rewrite failing halfway would leave a truncated file where
-  # officer had already put a valid one
   rezip <- fs::file_temp(tmp_dir = fs::path_dir(path), ext = "docx")
   on.exit(unlink(rezip), add = TRUE)
 
-  # the package root relationships live in a dotfile, which list.files() skips
-  # by default: dropping it leaves an archive no reader opens
   zip::zip(
     fs::path_abs(rezip),
     list.files(dir, recursive = TRUE, all.files = TRUE),
@@ -1187,7 +1112,6 @@ with_fig_device <- \(width, height, code) {
     {
       grDevices::dev.off(device)
 
-      # dev.set(1) opens a device instead of selecting the null one
       if (previous != 1L) {
         grDevices::dev.set(previous)
       }
@@ -1302,9 +1226,6 @@ browse_stop <- \() {
   invisible(NULL)
 }
 
-# svglite declares no xml:space, and a reader collapses the repeated spaces a
-# label carries. The attribute travels with the file rather than with the
-# raster, so every branch writing an SVG passes through here.
 .svg_preserve <- \(to_svg) {
   lines <- readLines(to_svg)
 
@@ -1450,19 +1371,6 @@ svg_dark <- \(
 }
 
 
-# A grid grob is drawn a second time rather than rasterised from the SVG:
-# rsvg resolves fonts through fontconfig alone and never reads the systemfonts
-# registry, so a family svglite wrote lands on a fallback in the PNG. ragg
-# reads the same resolution svglite used, measured within 0.03% of it on a
-# text box, which is what keeps the two files showing the same type and makes
-# an ink box measured here valid for the SVG.
-#
-# The viewport carries the family because ragg has no device-level equivalent
-# of the svglite alias .device_fonts() supplies: a grob declaring no family of
-# its own would otherwise inherit ragg's generic and come out in the system
-# sans while the SVG names the resolved one. A child declaring the family
-# empty defeats that inheritance, an explicit gpar value winning over the
-# viewport, so the tree is rewritten for this draw alone.
 .draw_png <- \(x, to_png, width, height, res) {
   family <- .text_font()
 
@@ -1475,7 +1383,6 @@ svg_dark <- \(
   )
 
   local({
-    # closing a device mid-unwind warns "Killing locked device", noise here
     on.exit(suppressWarnings(grDevices::dev.off()), add = TRUE)
     grid::grid.newpage()
     grid::pushViewport(grid::viewport(gp = grid::gpar(fontfamily = family)))
@@ -1486,16 +1393,6 @@ svg_dark <- \(
 }
 
 
-# An empty fontfamily is a declaration, not an absence: svglite resolves it
-# through its sans alias while ragg sends it to the device generic, so the two
-# files of one figure come out in different type. Rewritten on the copy the
-# raster draws, never on the grob the caller holds, whose measuring device
-# knows nothing of the family.
-#
-# Every gpar is reached, wherever it sits, and not the gp slots alone: a grob
-# whose class defines makeContent rebuilds its children at draw time from the
-# gpar it keeps in a field of its own. Guards behind the class test, the
-# unclassed count and the NULL skip: DOCX-FONTS.md, "What is still open".
 .grob_family <- \(x, family) {
   if (inherits(x, "gpar")) {
     if (!is.null(x$fontfamily)) {
@@ -1531,9 +1428,6 @@ svg_dark <- \(
     return(invisible(FALSE))
   }
 
-  # a tIME chunk changes the bytes of unchanged pixels, and officer names docx
-  # media by the hash of those bytes; the "date" keyword is left out because
-  # ImageMagick 6 then writes the source mtime as date:* tEXt chunks instead
   image |>
     image_crop(geometry_area(w, h, x0, y0)) |>
     image_write(
@@ -1556,11 +1450,6 @@ svg_ink_box <- \(to_svg, tol = 0.04) {
   .ink_box(raster, tol = tol, seam = TRUE)
 }
 
-# Fractions of the canvas rather than pixels, so the same box crops any
-# rendering of the drawing. `seam` belongs to rsvg alone: it leaves a
-# semi-transparent line on the outermost rows and columns, where ragg renders
-# them identical to their neighbours, so blanking them there would shave a
-# pixel of real ink off a drawing that touches the edge.
 .ink_box <- \(raster, tol = 0.04, seam = FALSE) {
   pixels <- readPNG(raster)
 
@@ -1629,9 +1518,6 @@ svg_ink_box <- \(to_svg, tol = 0.04) {
 
 .crop_margin <- 0.03
 
-# The padded box stays in fractions and depends on the canvas only through
-# its aspect ratio, so the SVG and the PNG of one drawing are trimmed by the
-# same figures whatever units each of them is measured in.
 .crop_box <- \(box, margin, width, height) {
   w <- (box[["x1"]] - box[["x0"]]) * width
   h <- (box[["y1"]] - box[["y0"]]) * height
@@ -1717,8 +1603,6 @@ svg_crop <- \(to_svg, margin = .crop_margin, box = svg_ink_box(to_svg)) {
     resize("width", 3L) |>
     resize("height", 4L)
 
-  # A full-bleed background rect is sized in percent but anchored at the
-  # origin, which the translated viewBox leaves behind
   background <- grep("<rect width='100%' height='100%'", lines, fixed = TRUE)[1]
 
   if (!is.na(background)) {

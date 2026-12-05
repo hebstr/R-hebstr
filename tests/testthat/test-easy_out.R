@@ -2195,6 +2195,85 @@ test_that("easy_out() walks a list nested inside a list", {
   expect_true(fs::file_exists(fs::path(tmp, "fig", "fig-sub-pfs.svg")))
 })
 
+test_that("easy_out() rejects an unsupported nested element before writing any", {
+  tmp <- withr::local_tempdir()
+  p <- ggplot2::ggplot(mtcars, ggplot2::aes(mpg, hp)) +
+    ggplot2::geom_point()
+
+  expect_error(
+    easy_out(
+      list(os = p, sub = list(model = lm(mpg ~ hp, mtcars))),
+      filename = "fig",
+      dir = tmp,
+      quiet = TRUE
+    ),
+    class = "rlang_error",
+    regexp = "sub_model"
+  )
+
+  expect_length(fs::dir_ls(tmp), 0L)
+})
+
+test_that("easy_out() rejects an unnamed nested list before writing any element", {
+  tmp <- withr::local_tempdir()
+  p <- ggplot2::ggplot(mtcars, ggplot2::aes(mpg, hp)) +
+    ggplot2::geom_point()
+
+  expect_error(
+    easy_out(
+      list(os = p, sub = list(p)),
+      filename = "fig",
+      dir = tmp,
+      quiet = TRUE
+    ),
+    class = "rlang_error",
+    regexp = "named list"
+  )
+
+  expect_length(fs::dir_ls(tmp), 0L)
+})
+
+test_that("easy_out() rejects names that fold together across nesting levels", {
+  tmp <- withr::local_tempdir()
+  p <- ggplot2::ggplot(mtcars, ggplot2::aes(mpg, hp)) +
+    ggplot2::geom_point()
+
+  expect_error(
+    easy_out(
+      list(sub_os = p, sub = list(os = p)),
+      filename = "fig",
+      dir = tmp,
+      quiet = TRUE
+    ),
+    class = "rlang_error",
+    regexp = "fig-sub-os"
+  )
+
+  expect_length(fs::dir_ls(tmp), 0L)
+})
+
+test_that("easy_out() checks Node for a nested diagram before writing any element", {
+  tmp <- withr::local_tempdir()
+  p <- ggplot2::ggplot(mtcars, ggplot2::aes(mpg, hp)) +
+    ggplot2::geom_point()
+  d <- easy_diagram("erDiagram\n  A")
+
+  withr::local_envvar(PATH = "/nonexistent")
+
+  expect_error(
+    easy_out(
+      list(os = p, sub = list(flow = d)),
+      filename = "fig",
+      dir = tmp,
+      quiet = TRUE
+    ),
+    class = "rlang_error",
+    regexp = "Node"
+  )
+
+  expect_length(fs::dir_ls(tmp), 0L)
+})
+
 test_that("easy_out() keeps element names that stay distinct once folded", {
   tmp <- withr::local_tempdir()
   p <- ggplot2::ggplot(mtcars, ggplot2::aes(mpg, hp)) +
