@@ -81,7 +81,6 @@ tbl_qmd <- \(
 
   .check_size(width, "width", allow_null = TRUE)
 
-  # forcing the default would resolve the template on the gt branch too
   if (!missing(page_width)) {
     .check_size(page_width, "page_width", allow_null = FALSE)
   }
@@ -141,9 +140,6 @@ tbl_qmd <- \(
     )
 }
 
-# gt_preview() is a frame transformation followed by gt(), so the Word branch
-# takes that frame and renders the very same rows, ellipsis row included, where
-# reimplementing the slice would let the two formats drift apart
 .qmd_preview <- \(data, top_n) {
   if (is.null(top_n)) {
     return(flextable(data))
@@ -332,7 +328,6 @@ out_qmd <- \(
   check_affix(suffix, "suffix")
   check_affix(sep, "sep")
 
-  # captured before the guards force x, after which enexpr() hands back the value
   x_expr <- enexpr(x)
   label <- as_label(x_expr)
 
@@ -341,9 +336,6 @@ out_qmd <- \(
   panels <- .qmd_panels(x, label)
   kind <- if (is.null(panels)) .qmd_check(x, label) else "figure"
 
-  # the class already carries the format decision made upstream, so the render
-  # target is read from knitr rather than from .is_docx(): a document that
-  # publishes PNGs never sets hebstr.docx, and the option would answer for it
   html <- knitr::is_html_output()
 
   live <- switch(
@@ -384,10 +376,6 @@ out_qmd <- \(
   invisible(twins)
 }
 
-# a symbol names a whole output and symbol$symbol one element of a bare list,
-# the form easy_out() refuses for itself: the writer takes the list and the
-# reader one of the files it wrote. Any other expression is refused even under
-# an explicit filename, an element the shape does not expose being lost silently
 .qmd_ref <- \(expr, filename) {
   base <- if (is_symbol(expr)) as_string(expr) else NULL
   elem <- NULL
@@ -436,8 +424,6 @@ out_qmd <- \(
   NULL
 }
 
-# a workbook is the one class easy_out() writes that no document can carry,
-# so it is named apart rather than folded into the unsupported message
 .qmd_check <- \(x, label) {
   if (inherits(x, "wbWorkbook")) {
     cli_abort(c(
@@ -458,9 +444,6 @@ out_qmd <- \(
   kind
 }
 
-# figures only: include_graphics() vectorises over paths, where a list of live
-# objects prints as a list. Accepting tables here would publish under Word and
-# break under HTML, the one asymmetry a two-format document cannot afford
 .qmd_panels <- \(x, label) {
   if (!is_bare_list(x)) {
     return(NULL)
@@ -492,8 +475,6 @@ out_qmd <- \(
   folder <- .out_subdir(ref$base, subdir)
   out_dir <- if (isFALSE(folder)) fs::path(dir) else fs::path(dir, folder)
 
-  # the folder comes from the base alone, so the panels and the suffixed
-  # variants of one output stay side by side
   stem <- str_flatten(c(ref$base, ref$elem), collapse = sep)
   stems <- if (is.null(panels)) stem else str_c(stem, sep, panels)
 

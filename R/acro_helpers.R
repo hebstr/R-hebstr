@@ -305,9 +305,7 @@ acro <- \(..., .sep = ":", .auto = TRUE, .tolower = FALSE) {
 #' @export
 acro_extract <- \(x, acro_list) {
   .acro <- names(acro_list)
-  # longest first so alternation takes a compound whole (e.g. "n/N" over "n", "N")
   .ordered <- .acro[order(nchar(.acro), decreasing = TRUE)]
-  # not \b: trailing \b never matches an acronym ending in a non-word char (e.g. IC95%)
   .pattern <- str_c(
     "(?<!\\w)(?:",
     str_c(str_escape(.ordered), collapse = "|"),

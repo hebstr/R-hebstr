@@ -68,22 +68,12 @@ check_fonts <- \(..., .default = "sans", .auto = NULL, .abort = FALSE) {
 }
 
 
-# Word's default since 2024 first, then the family it replaced: a reader on
-# either generation lands on an installed face rather than on the renderer's
-# own guess. Read by the CSS stacks below and by the w:altName of the docx
-# branch, which is the same intent expressed twice.
 .font_fallback <- c("Aptos", "Calibri")
 
 
-# CSS takes an ordered stack where a run of OOXML takes a single name. A bare
-# family is what leaves a Windows reader on Times New Roman, the package
-# default included: "sans" is a device generic of R, never a CSS one, and
-# nothing outside fontconfig resolves it.
 .font_stack <- \(family) c(family, .font_fallback, "sans-serif")
 
 
-# gt quotes the stack it is handed; raw CSS has to be quoted here, or a family
-# whose name carries a space reads as several keywords
 .font_css <- \(family) {
   stack <- .font_stack(family)
 
@@ -92,8 +82,6 @@ check_fonts <- \(..., .default = "sans", .auto = NULL, .abort = FALSE) {
 }
 
 
-# Faces the package ships, keyed by family in lowercase: a family reaches here
-# as the user spelled it in set_opts().
 .bundled_faces <- list(
   luciole = list(
     c(file = "Luciole-Regular.woff2", weight = "400"),
@@ -102,10 +90,6 @@ check_fonts <- \(..., .default = "sans", .auto = NULL, .abort = FALSE) {
 )
 
 
-# OOXML embeds a face as a TrueType or OpenType part, so the woff2 above cannot
-# serve it, and Word picks the italic slots from the font table where a web page
-# would synthesise them. The two inventories therefore hold the same family in
-# two formats, keyed alike.
 .docx_faces <- list(
   luciole = c(
     regular = "Luciole-Regular.ttf",
@@ -116,24 +100,16 @@ check_fonts <- \(..., .default = "sans", .auto = NULL, .abort = FALSE) {
 )
 
 
-# Paths of the faces to embed, by docx_embed_font() slot. The shipped files come
-# first: they are the same version everywhere, where a system install is
-# whatever the writing machine happens to carry. A generic alias and a family
-# installed in a format OOXML cannot hold both return NULL, leaving the fallback
-# names as the only thing the document can say about them.
 .font_faces <- \(family) {
   bundled <- .docx_faces[[tolower(family)]]
 
   if (!is.null(bundled)) {
-    # file.path() drops the names, and the slots are what the caller splices
     return(as.list(set_names(
       file.path(system.file("fonts", package = "hebstr"), bundled),
       names(bundled)
     )))
   }
 
-  # a family often carries condensed faces under the same name, which would
-  # otherwise fill a slot the regular one is meant to hold
   fonts <- systemfonts::system_fonts()
   fonts <- fonts[
     tolower(fonts$family) == tolower(family) &
@@ -145,16 +121,9 @@ check_fonts <- \(..., .default = "sans", .auto = NULL, .abort = FALSE) {
     return(NULL)
   }
 
-  # an oblique face can name its slant in the style and still report italic
-  # FALSE, which would let it fill the upright slot
   is_italic <- fonts$italic %in%
     TRUE |
     str_detect(fonts$style, regex("italic|oblique", ignore_case = TRUE))
-  # the four standard faces name themselves after the slot they fill, and that
-  # name is the only thing separating a Regular from the Display or the Black
-  # cut sitting beside it, all three reporting weight normal. A family naming
-  # them otherwise falls back on the nearest weight, which still beats a bucket
-  # lumping every non-bold cut into the upright slot
   named <- tolower(str_remove_all(fonts$style, "\\s"))
   weight <- as.integer(fonts$weight)
 
@@ -189,18 +158,10 @@ check_fonts <- \(..., .default = "sans", .auto = NULL, .abort = FALSE) {
 
   faces <- compact(faces)
 
-  # a family shipping no bold, or a variable font reporting one file under
-  # several styles, would otherwise declare an embedded bold drawn from
-  # regular outlines, which is what stops Word synthesising one
   faces[!duplicated(unlist(faces))]
 }
 
 
-# An SVG referenced by <img> is an isolated document and never reaches the
-# @font-face rules of the page around it, so the face has to travel inside the
-# file. WOFF2 as a data URI, never font_face(embed = TRUE): that one re-emits
-# the face as uncompressed TTF through FreeType, thirteen times the weight and
-# unreadable where brotli is not compiled in.
 .web_fonts <- \(family = NULL) {
   family <- family %||% .text_font()
   faces <- .bundled_faces[[tolower(family)]]
@@ -237,10 +198,6 @@ check_fonts <- \(..., .default = "sans", .auto = NULL, .abort = FALSE) {
 }
 
 
-# The CSS twin of .web_fonts(): a table written to HTML is read on a machine
-# that has no reason to hold the family, and its stylesheet is the only thing
-# travelling with it. Same faces, same data URI, emitted as rules rather than
-# as svglite font_face objects, which serve a device and not a document.
 .css_faces <- \(family = NULL) {
   family <- family %||% .text_font()
   faces <- .bundled_faces[[tolower(family)]]
@@ -266,14 +223,9 @@ check_fonts <- \(..., .default = "sans", .auto = NULL, .abort = FALSE) {
 }
 
 
-# svglite resolves the generic aliases through systemfonts, so text naming no
-# family (a character `shape` in geom_point, drawn with the device default)
-# lands on whatever fontconfig returns rather than on the requested font.
 .device_fonts <- \(family = NULL) {
   family <- family %||% .text_font()
 
-  # aliasing a generic to itself asks svglite for a family literally named
-  # "sans", which no system provides
   if (tolower(family) %in% c("sans", "serif", "mono")) {
     return(list())
   }
@@ -427,11 +379,8 @@ theme_gt <- \(
 }
 
 
-# Also the base the Word branch of tbl_format() sizes the dm column from, so the
-# default has to be readable outside the signature.
 .ft_size <- 9
 
-# Also what tbl_caption() gives a caption set after the theme has run.
 .ft_title <- list(size = 10, color = "#111111")
 
 
@@ -530,7 +479,6 @@ theme_ft <- \(
   }
 
   rule <- fp_border(color = base, width = 1)
-  # gt leaves its odd rows on the table colour and whitens the even ones
   stripe <- which(seq_len(nrow(x$body$dataset)) %% 2 == 0)
 
   x <- x |>
@@ -626,7 +574,6 @@ theme_ft <- \(
   )
 }
 
-# a caption already styled is stored as a chunk frame, a plain one as a string
 .caption_text <- \(caption) {
   if (isTRUE(caption$simple_caption)) {
     return(as.character(caption$value))
@@ -645,8 +592,6 @@ theme_ft <- \(
 }
 
 
-# Also the unit the get_vars_dict() column widths are counted in, so the default
-# has to be readable from both signatures.
 .rt_size <- "0.65rem"
 
 

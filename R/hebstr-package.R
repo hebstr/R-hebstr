@@ -327,17 +327,8 @@
 ## usethis namespace: end
 NULL
 
-# Internal package store: holds mutable state (options object, variable
-# classification cache, output HTTP server) that must never leak into the
-# user's workspace.
 .hebstr <- new.env(parent = emptyenv())
 
-# The shipped faces are declared to systemfonts, which is what makes
-# check_fonts() find them and set_opts(font = ) stop falling back on a machine
-# where the family is not installed. The registry is per session and writes
-# nothing to the system. It reaches the two devices that read it, svglite and
-# ragg, and no further: a browser and Word resolve fonts on their own, which
-# is why the HTML and the docx carry their faces inside the file instead.
 .onLoad <- \(libname, pkgname) {
   iwalk(.docx_faces, \(faces, family) {
     paths <- .font_faces(family)
@@ -346,9 +337,6 @@ NULL
       return(invisible(NULL))
     }
 
-    # only the slots the family ships, under the names register_font() takes:
-    # it sends a missing face to the plain one on its own, and restating that
-    # here would declare a face the family does not carry
     slots <- c(
       regular = "plain",
       bold = "bold",
@@ -357,11 +345,6 @@ NULL
     )
     declared <- set_names(paths, slots[names(paths)])
 
-    # systemfonts refuses a name an installed font already carries, so on a
-    # machine that has the family the declaration is expected to be turned
-    # down. Tolerated because a family that will not register renders as it
-    # did before, which is a degraded output and never a reason to fail the
-    # load.
     try(
       exec(systemfonts::register_font, name = family, !!!declared),
       silent = TRUE
@@ -370,9 +353,6 @@ NULL
 }
 
 
-# The store holds a listening socket, which survives the namespace it was
-# opened from: without this, unloading or reloading the package strands the
-# port with no handle left to close it.
 .onUnload <- \(libpath) {
   browse_stop()
 }

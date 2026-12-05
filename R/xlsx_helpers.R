@@ -1,8 +1,5 @@
 .xlsx_align <- "center"
 
-# openxlsx2 measures a column in characters of the workbook's base font, so a
-# sheet set in a smaller face comes out wider than its text; the header carries
-# its autofilter button on top, which its own length does not account for
 .xlsx_widths <- \(wb, data, font_size, header_size, filter = 3, pad = 1) {
   base <- as.numeric(wb_get_base_font(wb)$size$val)
   em <- \(chars, size) chars * size / base
@@ -33,13 +30,10 @@
 ) {
   withr::local_options(openxlsx2.maxWidth = max_width)
 
-  # wb_dims(select = "data") collapses onto the header row on a zero-row frame,
-  # so every data-scoped style has to be gated or it repaints the header
   has_data <- nrow(data) > 0L
 
   color <- if (has_data) color[names(color) %in% names(data)]
 
-  # a named list aligns the columns it names and leaves the rest at the default
   by_col <- if (is.list(halign)) halign[names(halign) %in% names(data)]
   halign <- if (is.null(by_col)) halign else .xlsx_align
 
@@ -71,8 +65,6 @@
     )
   }
 
-  # posed before the border, so that the prototype row spread_style() broadcasts
-  # already carries the column's own alignment
   add_halign <- \(wb, col, align) {
     wb_add_cell_style(
       wb = wb,
@@ -96,9 +88,6 @@
     )
   }
 
-  # openxlsx2 scales quadratically on a wide border range, so the border is
-  # resolved on the two prototype rows then broadcast; a cell style carries the
-  # column's number format, hence one prototype per column and not one per sheet
   spread_style <- \(wb, col) {
     proto <- \(row) {
       wb_get_cell_style(wb, dims = wb_dims(rows = row, cols = col))

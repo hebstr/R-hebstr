@@ -140,7 +140,6 @@ tbl_format.gtsummary <- \(
 
   .check_size(width, "width", allow_null = TRUE)
 
-  # forcing the default would resolve the template on the gt branch too
   if (!missing(page_width)) {
     .check_size(page_width, "page_width", allow_null = FALSE)
   }
@@ -242,7 +241,6 @@ tbl_format.gtsummary <- \(
     )
 
     if (size_dm) {
-      # the pixel default is the gt p-value size, which in points is not theme_ft()'s
       if (missing(missing_size)) {
         dots <- list2(...)
         pt <- dots$pvalue_font_size %||% ((dots$font_size %||% .ft_size) - 2)
@@ -595,8 +593,6 @@ tbl_format.data.frame <- \(
 
   notes <- c(str_c(note_global), acro_note)
 
-  # as_flex_table() writes source notes below the footnotes, where gt lists the
-  # unanchored note first
   if (length(notes) > 0) {
     ft <- add_footer_lines(ft, str_flatten(notes, collapse = " "), top = TRUE)
   }
@@ -614,8 +610,6 @@ tbl_format.data.frame <- \(
 .ft_render <- \(x) {
   withCallingHandlers(
     as_flex_table(x),
-    # flextable renders footnote symbols through its own `big.mark`, a comma
-    # that base R flags as ambiguous under a French `OutDec`
     warning = \(w) {
       if (str_detect(conditionMessage(w), .mark_clash)) {
         invokeRestart("muffleWarning")
@@ -631,8 +625,6 @@ tbl_format.data.frame <- \(
 .line_break <- \(label) {
   if_else(
     str_detect(label, .bold_all),
-    # a header wrapped in one pair of markers loses its bold once split, so each
-    # line carries its own pair
     str_replace_all(label, .br, "**\n**"),
     str_replace_all(label, .br, "\n")
   )
