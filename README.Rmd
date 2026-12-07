@@ -2,7 +2,7 @@
 output: github_document
 ---
 
-<!-- .github/README.md is generated from README.Rmd. Please edit that file -->
+<!-- README.md is generated from README.Rmd. Please edit that file -->
 
 ```{r}
 #| include: false
@@ -30,5 +30,5 @@ Output switches between English and French based on the session locale, and furt
 
 ```r
 # install.packages("pak")
-pak::pak("hebstr/hebstr")
+pak::pak("hebstr/R-hebstr")
 ```

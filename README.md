@@ -1,5 +1,5 @@
 
-<!-- .github/README.md is generated from README.Rmd. Please edit that file -->
+<!-- README.md is generated from README.Rmd. Please edit that file -->
 
 # hebstr
 
@@ -23,5 +23,5 @@ Quarto integration.
 
 ``` r
 # install.packages("pak")
-pak::pak("hebstr/hebstr")
+pak::pak("hebstr/R-hebstr")
 ```

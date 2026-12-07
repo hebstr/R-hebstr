@@ -13,8 +13,8 @@ Provides a standardised workflow for descriptive analysis and reporting. Variabl
 \seealso{
 Useful links:
 \itemize{
-  \item \url{https://github.com/hebstr/hebstr}
-  \item Report bugs at \url{https://github.com/hebstr/hebstr/issues}
+  \item \url{https://github.com/hebstr/R-hebstr}
+  \item Report bugs at \url{https://github.com/hebstr/R-hebstr/issues}
 }
 
 }

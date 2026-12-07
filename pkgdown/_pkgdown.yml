@@ -1,4 +1,4 @@
-url: https://github.com/hebstr/hebstr/
+url: https://github.com/hebstr/R-hebstr/
 
 template:
   bootstrap: 5
@@ -11,5 +11,5 @@ template:
 
 repo:
   url:
-    home: https://github.com/hebstr/hebstr/
-    source: https://github.com/hebstr/hebstr/blob/main/
+    home: https://github.com/hebstr/R-hebstr/
+    source: https://github.com/hebstr/R-hebstr/blob/main/
