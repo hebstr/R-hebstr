@@ -29,8 +29,9 @@ easy_out(
 (for example a Gmisc flowchart built from \code{boxGrob()}/\code{connectGrob()}),
 htmlwidget (a \code{\link[reactable:reactable]{reactable::reactable()}}, say), \code{hebstr_dict} (what
 \code{\link[=get_vars_dict]{get_vars_dict()}} returns), or wbWorkbook object, such as the one
-\code{\link[=get_xlsx]{get_xlsx()}} returns, or \code{hebstr_diagram} (what \code{\link[=easy_diagram]{easy_diagram()}}
-returns).
+\code{\link[=get_xlsx]{get_xlsx()}} returns, \code{hebstr_diagram} (what \code{\link[=easy_diagram]{easy_diagram()}}
+returns), or ggsql plot (what \code{\link[ggsql:ggsql_execute]{ggsql::ggsql_execute()}} returns), written
+like a ggplot as an SVG and a PNG.
 
 A bare named list of such objects is written element by element, each
 file taking \code{sep} and the element name after \code{filename}, all of them
@@ -69,7 +70,7 @@ with the rest of the name, so it separates without surviving verbatim.}
 \item{width}{Width of the output. For gt tables: table width in pixels,
 overriding the width the object carries from \code{\link[=tbl_format]{tbl_format()}}. When left
 \code{NULL}, a table declaring its own width keeps it, and one declaring none
-gets 700. For plots and grid graphics: SVG width in inches
+gets 700. For plots, ggsql plots and grid graphics: SVG width in inches
 (default 7). For a grid grob under \code{crop = TRUE}, \code{width} and \code{height}
 are a canvas budget rather than the size of the exported file, which
 is trimmed back to the drawing it contains. For a widget under
@@ -79,11 +80,12 @@ flextable, whose width is a fraction of the page that only
 \code{\link[=tbl_format]{tbl_format()}} can compute, and for a diagram, which keeps the natural
 size its layout gives it.}
 
-\item{height}{Height in inches for SVG output of plots and grid graphics
-only. \code{NULL} (default) uses the nombre d'or: \code{width / 1.618}. Ignored
+\item{height}{Height in inches for SVG output of plots, ggsql plots and
+grid graphics only. \code{NULL} (default) uses the nombre d'or: \code{width / 1.618}. Ignored
 for tables, widgets, workbooks and diagrams.}
 
-\item{px}{Height in pixels for the PNG of plots and grid graphics. For a
+\item{px}{Height in pixels for the PNG of plots, ggsql plots and grid
+graphics. For a
 grid grob under \code{crop = TRUE} it sizes the canvas the drawing is measured
 on rather than the file written, which comes back shorter by whatever the
 trim removes, as \code{width} and \code{height} do. Ignored for a diagram, whose PNG
@@ -96,7 +98,8 @@ small margin. The box is measured on the PNG, so both files are trimmed
 by the same fractions of the canvas. Grob positions
 are relative to the whole page, so a drawing covering a sub-rectangle
 leaves an empty band that no \code{width}/\code{height} value removes. Ignored
-for tables and plots, whose margins come from the theme, and for widgets,
+for tables, plots and ggsql plots, whose margins come from the theme,
+and for widgets,
 workbooks and diagrams, whose layout already ends on the drawing. Ignored
 for the PPTX slide too, which carries the whole
 canvas: an editable object is cropped in the tool that opens it.}
@@ -107,7 +110,8 @@ as an editable DrawingML shape rather than an image. Defaults to
 The slide is the default 4:3 \verb{Office Theme} one, and the drawing is
 scaled to fit it and centred. Fonts are named in the slide rather than
 embedded, so a reader without the family installed gets a substitute.
-Tables, widgets and workbooks have no slide form and error out.}
+Tables, widgets, workbooks, diagrams and ggsql plots have no slide form
+and error out.}
 
 \item{png}{If \code{TRUE}, also capture a widget, or the dictionary
 \code{\link[=get_vars_dict]{get_vars_dict()}} returns, to PNG from the standalone
@@ -122,7 +126,8 @@ on a widget carrying its whole content, \code{pagination = FALSE} and no
 filters. The other classes either write their PNG already or have no
 image form, and ignore it.}
 
-\item{pair}{If \code{TRUE}, write a figure (a plot, a grid graphic or a diagram)
+\item{pair}{If \code{TRUE}, write a figure (a plot, a ggsql plot, a grid graphic
+or a diagram)
 as a light and a dark pair, \verb{<name>-light.\{svg,png\}} and
 \verb{<name>-dark.\{svg,png\}}, and no bare \verb{<name>.svg} or \verb{<name>.png}.
 Defaults to \code{getOption("easy_out.pair", FALSE)}, which \code{\link[=out_qmd]{out_qmd()}} reads
@@ -130,7 +135,8 @@ too, so the writer and the reader agree on which files exist. The other
 classes ignore it: a table follows the page's scheme through its own
 stylesheet.
 
-The dark SVG of a plot or grid graphic is the light one with its neutral
+The dark SVG of a plot, a ggsql plot or a grid graphic is the light one
+with its neutral
 colours mirrored between the dark page's text and surface colours, and the
 dark SVG of a diagram sets the
 \verb{--pele-*} custom properties its drawing reads. The dark PNG is captured
@@ -160,8 +166,8 @@ and to \code{NULL} for a family the package does not ship, which leaves the SVG
 rendering in whatever the reader has installed. Supply your own to cover
 another family; build them with \code{woff2} given as a \verb{data:} URI rather than
 \code{embed = TRUE}, which re-emits the face as uncompressed TTF. A diagram
-ignores it: its SVG carries the face the package bundles for the resolved
-family, when it ships one, whatever this says.}
+and a ggsql plot ignore it: their SVG carries the face the package
+bundles for the resolved family, when it ships one, whatever this says.}
 }
 \value{
 \code{NULL} (invisibly). Called for its side effects.
@@ -182,6 +188,14 @@ aborts before writing anything when Node is not on the \code{PATH}. The SVG
 carries its own font face and a palette taken from \code{\link[=set_opts]{set_opts()}}, the PNG is
 drawn by Chrome (as for a table) from that same SVG, and neither the slide
 of \code{pptx} nor \code{crop} applies to it.
+
+A ggsql plot needs the \pkg{ggsql} package, claimed once the export is
+decided, so a Word render that writes nothing does not ask for it. Its SVG
+is drawn by ggsql at 96 dpi, so \code{width} and \code{height} keep their meaning in
+inches, and takes the session font and the face the package bundles for it
+in place of the \code{sans-serif} ggsql writes. Its PNG is drawn by Chrome from
+that SVG, \code{px} pixels high, and neither \code{crop} nor the slide of \code{pptx}
+applies to it.
 
 In a remote session, the exported file lives on the server while the
 browser runs on the local machine, so a file path cannot be opened.

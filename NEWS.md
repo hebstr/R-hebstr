@@ -141,6 +141,11 @@ Options and the variable classification cache now live in an internal package st
   The SVG carries the bundled font face and a palette taken from `set_opts()`, and the PNG is drawn by Chrome, like the PNG of a table.
   `width`, `height`, `px` and `crop` do not apply to a diagram, and `pptx = TRUE` aborts.
 
+- `easy_out()` writes a ggsql plot, what `ggsql::ggsql_execute()` returns, as an SVG and a PNG like a ggplot, and `out_qmd()` publishes it as a figure.
+  `width` and `height` keep their meaning in inches, the SVG being drawn by ggsql at 96 dpi, and `px` sets the height of the PNG, which Chrome draws from that SVG.
+  The SVG takes the session font, and the face the package bundles for it, in place of the `sans-serif` ggsql writes; `pair = TRUE` writes the dark twin as for a plot.
+  ggsql is a suggested package, claimed only once the export is decided, so a Word render that writes nothing does not need it; `crop` does not apply, and `pptx = TRUE` aborts.
+
 - `tbl_caption()` sets the caption of a `gt_tbl` or a `flextable` after `tbl_format()`, for a caption that belongs to the document rather than to the script building the table.
   On a `flextable` it gives the caption the typography `theme_ft()` sets, where a bare `flextable::set_caption()` left it to the `Table Caption` style of whatever template writes the document.
 

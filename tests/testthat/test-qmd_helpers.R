@@ -634,6 +634,21 @@ test_that("out_qmd() hands a diagram over as its PNG under any other target", {
   expect_equal(as.character(out_qmd(fig_er)), "output/fig-er/fig-er.png")
 })
 
+test_that("out_qmd() hands a ggsql plot over as its SVG under HTML and its PNG elsewhere", {
+  skip_if_not_installed("knitr")
+
+  withr::local_dir(withr::local_tempdir())
+
+  fig_q <- .make_fake_spec()
+  .make_out_files("output/fig-q/fig-q.svg", "output/fig-q/fig-q.png")
+
+  local_pandoc_to("html")
+  expect_equal(as.character(out_qmd(fig_q)), "output/fig-q/fig-q.svg")
+
+  local_pandoc_to("docx")
+  expect_equal(as.character(out_qmd(fig_q)), "output/fig-q/fig-q.png")
+})
+
 test_that("out_qmd() publishes a list of diagrams as one multi-panel figure", {
   skip_if_not_installed("knitr")
 

@@ -75,6 +75,7 @@ Imports:
 Suggests:
     dbplyr,
     GGally,
+    ggsql,
     knitr,
     quarto,
     rmarkdown,

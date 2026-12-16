@@ -3643,3 +3643,139 @@ test_that("easy_out() writes the dark twin of a diagram with the Pele palette", 
   expect_no_match(light, "--pele-muted:", fixed = TRUE)
   expect_match(dark, "style=\"--pele-bg:#101F29;", fixed = TRUE)
 })
+
+test_that(".is_ggsql() takes a Spec made by ggsql and no other R6 class of that name", {
+  expect_true(.is_ggsql(.make_fake_spec()))
+  expect_false(.is_ggsql(.make_fake_spec(origin = "other")))
+  expect_false(.is_ggsql(structure(list(), class = c("Spec", "R6"))))
+  expect_false(.is_ggsql(mtcars))
+})
+
+test_that("easy_out() accepts a ggsql plot under export = FALSE without ggsql", {
+  local_mocked_bindings(check_installed = \(...) cli::cli_abort("unreachable"))
+
+  spec <- .make_fake_spec()
+
+  expect_null(easy_out(spec, export = FALSE, quiet = TRUE))
+})
+
+test_that("easy_out() claims ggsql before creating any folder", {
+  tmp <- withr::local_tempdir()
+  spec <- .make_fake_spec()
+
+  local_mocked_bindings(check_installed = \(...) cli::cli_abort("no ggsql"))
+
+  expect_error(easy_out(spec, dir = tmp, quiet = TRUE), "no ggsql", class = "rlang_error")
+  expect_length(fs::dir_ls(tmp), 0L)
+})
+
+test_that("easy_out() refuses a slide of a ggsql plot", {
+  spec <- .make_fake_spec()
+
+  expect_error(
+    easy_out(spec, pptx = TRUE, export = FALSE, quiet = TRUE),
+    "only covers a plot or a grid grob",
+    class = "rlang_error"
+  )
+})
+
+test_that("easy_out() writes a ggsql plot as an SVG and a PNG", {
+  skip_if_not_installed("ggsql")
+
+  tmp <- withr::local_tempdir()
+  fig_q <- .make_ggsql()
+
+  local_mocked_bindings(webshot = \(url, file, ...) .shot_png(file))
+
+  easy_out(fig_q, dir = tmp, quiet = TRUE)
+
+  expect_setequal(
+    fs::path_file(fs::dir_ls(fs::path(tmp, "fig-q"))),
+    c("fig-q.svg", "fig-q.png")
+  )
+})
+
+test_that(".ggsql_svg() sizes the SVG in inches at 96 dpi and carries the family", {
+  skip_if_not_installed("ggsql")
+
+  svg <- .ggsql_svg(.make_ggsql(), width = 7, height = 4, family = "luciole")
+  root <- stringr::str_extract(svg, "<svg[^>]*>")
+
+  expect_match(root, 'width="672"', fixed = TRUE)
+  expect_match(root, 'height="384"', fixed = TRUE)
+  expect_match(root, paste0('font-family="', .font_css("luciole"), '"'), fixed = TRUE)
+  expect_no_match(root, 'font-family="sans-serif"', fixed = TRUE)
+  expect_match(svg, "@font-face", fixed = TRUE)
+})
+
+test_that(".ggsql_svg() writes no style block for a family the package does not ship", {
+  skip_if_not_installed("ggsql")
+
+  svg <- .ggsql_svg(.make_ggsql(), family = "sans")
+
+  expect_no_match(svg, "<style>", fixed = TRUE)
+  expect_match(svg, paste0('font-family="', .font_css("sans"), '"'), fixed = TRUE)
+})
+
+test_that("easy_out() captures a ggsql plot at px over the SVG height", {
+  skip_if_not_installed("ggsql")
+
+  tmp <- withr::local_tempdir()
+  fig_q <- .make_ggsql()
+
+  log <- new.env()
+  local_mocked_bindings(
+    webshot = \(url, file, vwidth, vheight, zoom, ...) {
+      log$shot <- list(vwidth = vwidth, vheight = vheight, zoom = zoom)
+      .shot_png(file)
+    }
+  )
+
+  easy_out(fig_q, dir = tmp, px = 800, quiet = TRUE)
+
+  size <- .svg_size(fs::path(tmp, "fig-q", "fig-q", ext = "svg"))
+
+  expect_equal(log$shot$zoom, 800 / size[["height"]])
+  expect_identical(
+    c(log$shot$vwidth, log$shot$vheight),
+    ceiling(c(size[["width"]], size[["height"]]))
+  )
+})
+
+test_that("easy_out() writes a ggsql plot as a pair with the neutrals mirrored", {
+  skip_if_not_installed("ggsql")
+
+  tmp <- withr::local_tempdir()
+  fig_q <- .make_ggsql()
+
+  local_mocked_bindings(webshot = \(url, file, ...) .shot_png(file))
+
+  easy_out(fig_q, dir = tmp, pair = TRUE, quiet = TRUE)
+
+  out <- fs::path(tmp, "fig-q")
+
+  expect_setequal(
+    fs::path_file(fs::dir_ls(out)),
+    c("fig-q-light.svg", "fig-q-light.png", "fig-q-dark.svg", "fig-q-dark.png")
+  )
+
+  dark <- paste(readLines(fs::path(out, "fig-q-dark", ext = "svg"), warn = FALSE), collapse = "")
+
+  expect_no_match(dark, "#ffffff", fixed = TRUE)
+  expect_match(dark, "#101F29", fixed = TRUE)
+})
+
+test_that("easy_out() writes the ggsql plots of a list side by side", {
+  skip_if_not_installed("ggsql")
+
+  tmp <- withr::local_tempdir()
+
+  local_mocked_bindings(webshot = \(url, file, ...) .shot_png(file))
+
+  easy_out(list(a = .make_ggsql(), b = .make_ggsql()), filename = "fig_l", dir = tmp, quiet = TRUE)
+
+  expect_setequal(
+    fs::path_file(fs::dir_ls(fs::path(tmp, "fig-l"))),
+    c("fig-l-a.svg", "fig-l-a.png", "fig-l-b.svg", "fig-l-b.png")
+  )
+})

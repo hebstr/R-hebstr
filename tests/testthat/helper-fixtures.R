@@ -216,6 +216,23 @@
 
 .shot_png <- \(file) png::writePNG(array(1, c(2, 2, 3)), file)
 
+.make_ggsql <- \() {
+  ggsql::ggsql_execute(
+    ggsql::duckdb_reader(),
+    "SELECT 1 AS x, 2 AS y VISUALISE x, y DRAW point"
+  )
+}
+
+.make_fake_spec <- \(origin = "ggsql") {
+  maker <- new.env()
+  attr(maker, "name") <- origin
+
+  spec <- new.env()
+  spec$.__enclos_env__ <- new.env(parent = maker)
+
+  structure(spec, class = c("Spec", "R6"))
+}
+
 ### EXTRACTORS ------------------------------------------------------------------
 
 .ft_txt <- \(x, part = "footer") {

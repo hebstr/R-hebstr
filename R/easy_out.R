@@ -14,8 +14,9 @@
 #'   (for example a Gmisc flowchart built from `boxGrob()`/`connectGrob()`),
 #'   htmlwidget (a [reactable::reactable()], say), `hebstr_dict` (what
 #'   [get_vars_dict()] returns), or wbWorkbook object, such as the one
-#'   [get_xlsx()] returns, or `hebstr_diagram` (what [easy_diagram()]
-#'   returns).
+#'   [get_xlsx()] returns, `hebstr_diagram` (what [easy_diagram()]
+#'   returns), or ggsql plot (what [ggsql::ggsql_execute()] returns), written
+#'   like a ggplot as an SVG and a PNG.
 #'
 #'   A bare named list of such objects is written element by element, each
 #'   file taking `sep` and the element name after `filename`, all of them
@@ -48,7 +49,7 @@
 #' @param width Width of the output. For gt tables: table width in pixels,
 #'   overriding the width the object carries from [tbl_format()]. When left
 #'   `NULL`, a table declaring its own width keeps it, and one declaring none
-#'   gets 700. For plots and grid graphics: SVG width in inches
+#'   gets 700. For plots, ggsql plots and grid graphics: SVG width in inches
 #'   (default 7). For a grid grob under `crop = TRUE`, `width` and `height`
 #'   are a canvas budget rather than the size of the exported file, which
 #'   is trimmed back to the drawing it contains. For a widget under
@@ -57,10 +58,11 @@
 #'   flextable, whose width is a fraction of the page that only
 #'   [tbl_format()] can compute, and for a diagram, which keeps the natural
 #'   size its layout gives it.
-#' @param height Height in inches for SVG output of plots and grid graphics
-#'   only. `NULL` (default) uses the nombre d'or: `width / 1.618`. Ignored
+#' @param height Height in inches for SVG output of plots, ggsql plots and
+#'   grid graphics only. `NULL` (default) uses the nombre d'or: `width / 1.618`. Ignored
 #'   for tables, widgets, workbooks and diagrams.
-#' @param px Height in pixels for the PNG of plots and grid graphics. For a
+#' @param px Height in pixels for the PNG of plots, ggsql plots and grid
+#'   graphics. For a
 #'   grid grob under `crop = TRUE` it sizes the canvas the drawing is measured
 #'   on rather than the file written, which comes back shorter by whatever the
 #'   trim removes, as `width` and `height` do. Ignored for a diagram, whose PNG
@@ -72,7 +74,8 @@
 #'   by the same fractions of the canvas. Grob positions
 #'   are relative to the whole page, so a drawing covering a sub-rectangle
 #'   leaves an empty band that no `width`/`height` value removes. Ignored
-#'   for tables and plots, whose margins come from the theme, and for widgets,
+#'   for tables, plots and ggsql plots, whose margins come from the theme,
+#'   and for widgets,
 #'   workbooks and diagrams, whose layout already ends on the drawing. Ignored
 #'   for the PPTX slide too, which carries the whole
 #'   canvas: an editable object is cropped in the tool that opens it.
@@ -82,7 +85,8 @@
 #'   The slide is the default 4:3 `Office Theme` one, and the drawing is
 #'   scaled to fit it and centred. Fonts are named in the slide rather than
 #'   embedded, so a reader without the family installed gets a substitute.
-#'   Tables, widgets and workbooks have no slide form and error out.
+#'   Tables, widgets, workbooks, diagrams and ggsql plots have no slide form
+#'   and error out.
 #' @param png If `TRUE`, also capture a widget, or the dictionary
 #'   [get_vars_dict()] returns, to PNG from the standalone
 #'   HTML this branch has just written. Defaults to
@@ -95,7 +99,8 @@
 #'   on a widget carrying its whole content, `pagination = FALSE` and no
 #'   filters. The other classes either write their PNG already or have no
 #'   image form, and ignore it.
-#' @param pair If `TRUE`, write a figure (a plot, a grid graphic or a diagram)
+#' @param pair If `TRUE`, write a figure (a plot, a ggsql plot, a grid graphic
+#'   or a diagram)
 #'   as a light and a dark pair, `<name>-light.{svg,png}` and
 #'   `<name>-dark.{svg,png}`, and no bare `<name>.svg` or `<name>.png`.
 #'   Defaults to `getOption("easy_out.pair", FALSE)`, which [out_qmd()] reads
@@ -103,7 +108,8 @@
 #'   classes ignore it: a table follows the page's scheme through its own
 #'   stylesheet.
 #'
-#'   The dark SVG of a plot or grid graphic is the light one with its neutral
+#'   The dark SVG of a plot, a ggsql plot or a grid graphic is the light one
+#'   with its neutral
 #'   colours mirrored between the dark page's text and surface colours, and the
 #'   dark SVG of a diagram sets the
 #'   `--pele-*` custom properties its drawing reads. The dark PNG is captured
@@ -130,8 +136,8 @@
 #'   rendering in whatever the reader has installed. Supply your own to cover
 #'   another family; build them with `woff2` given as a `data:` URI rather than
 #'   `embed = TRUE`, which re-emits the face as uncompressed TTF. A diagram
-#'   ignores it: its SVG carries the face the package bundles for the resolved
-#'   family, when it ships one, whatever this says.
+#'   and a ggsql plot ignore it: their SVG carries the face the package
+#'   bundles for the resolved family, when it ships one, whatever this says.
 #'
 #' @details
 #' A diagram is rendered with Pele through Node.js 20 or later, so `easy_out()`
@@ -139,6 +145,14 @@
 #' carries its own font face and a palette taken from [set_opts()], the PNG is
 #' drawn by Chrome (as for a table) from that same SVG, and neither the slide
 #' of `pptx` nor `crop` applies to it.
+#'
+#' A ggsql plot needs the \pkg{ggsql} package, claimed once the export is
+#' decided, so a Word render that writes nothing does not ask for it. Its SVG
+#' is drawn by ggsql at 96 dpi, so `width` and `height` keep their meaning in
+#' inches, and takes the session font and the face the package bundles for it
+#' in place of the `sans-serif` ggsql writes. Its PNG is drawn by Chrome from
+#' that SVG, `px` pixels high, and neither `crop` nor the slide of `pptx`
+#' applies to it.
 #'
 #' In a remote session, the exported file lives on the server while the
 #' browser runs on the local machine, so a file path cannot be opened.
@@ -284,6 +298,23 @@ easy_out <- \(
       .diagram_node()
     } else {
       diagram <- .diagram_svg(x$text)
+    }
+  }
+
+  has_ggsql <-
+    if (is_list) {
+      any(map_lgl(leaves, .is_ggsql))
+    } else {
+      .is_ggsql(x)
+    }
+
+  ggsql_svg <- NULL
+
+  if (has_ggsql) {
+    check_installed("ggsql", reason = "to write a ggsql plot.")
+
+    if (!is_list) {
+      ggsql_svg <- .ggsql_svg(x, width, height)
     }
   }
 
@@ -586,6 +617,38 @@ easy_out <- \(
       browse = to_svg
     )
 
+    ### GGSQL -------------------------------------------------------------------------
+  } else if (.is_ggsql(x)) {
+    to_svg <- fs::path(light, ext = "svg")
+    to_png <- fs::path(light, ext = "png")
+
+    cli_progress_step("Creating SVG file")
+
+    writeLines(ggsql_svg, to_svg, useBytes = TRUE)
+
+    .svg_preserve(to_svg)
+
+    cli_progress_step("Creating PNG file")
+
+    size <- .svg_size(to_svg)
+
+    shot <- .diagram_png(
+      to_svg,
+      to_png,
+      ceiling(size[["width"]]),
+      ceiling(size[["height"]]),
+      px / size[["height"]]
+    )
+
+    to_dark <- if (is.null(shot)) NULL else .out_dark(pair, to_svg, to_png, dark)
+
+    cli_progress_done()
+
+    cli_output(
+      files = c(to_svg, shot, to_dark),
+      browse = to_svg
+    )
+
     ### XLSX -------------------------------------------------------------------------
   } else if (inherits(x, "wbWorkbook")) {
     to_xlsx <- fs::path(path, ext = "xlsx")
@@ -691,11 +754,12 @@ easy_out <- \(
         "htmlwidget"
       )
     ) ||
-    grid::is.grob(x)
+    grid::is.grob(x) ||
+    .is_ggsql(x)
 
   if (!is_supported) {
     cli_abort(c(
-      "{.strong {label}} must be a gt/gtsummary/flextable, ggplot, grid grob, diagram, widget, or workbook object, or a named list of them",
+      "{.strong {label}} must be a gt/gtsummary/flextable, ggplot, ggsql, grid grob, diagram, widget, or workbook object, or a named list of them",
       "i" = "Received object of class: {.cls {class(x)}}"
     ))
   }
@@ -1235,6 +1299,57 @@ browse_stop <- \() {
   }
 
   invisible(to_svg)
+}
+
+### GGSQL -----------------------------------------------------------------------
+
+.ggsql_dpi <- 96
+
+.is_ggsql <- \(x) {
+  if (!inherits(x, "Spec") || !inherits(x, "R6") || !is.environment(x)) {
+    return(FALSE)
+  }
+
+  enclos <- get0(".__enclos_env__", envir = x, inherits = FALSE)
+
+  is.environment(enclos) && identical(environmentName(parent.env(enclos)), "ggsql")
+}
+
+.ggsql_svg <- \(x, width = NULL, height = NULL, family = NULL) {
+  width <- width %||% 7
+  height <- height %||% (width / 1.618)
+  family <- family %||% .text_font()
+
+  svg <- ggsql::ggsql_render(
+    ggsql::svg_writer(width * .ggsql_dpi, height * .ggsql_dpi, .ggsql_dpi),
+    x
+  )
+
+  span <- str_locate(svg, "<svg[^>]*>")
+
+  if (anyNA(span)) {
+    cli_abort("ggsql returned no {.code <svg>} root to set the font on.")
+  }
+
+  font <- str_c('font-family="', .font_css(family), '"')
+  root <- str_sub(svg, span[1, "start"], span[1, "end"])
+
+  root <-
+    if (str_detect(root, 'font-family="[^"]*"')) {
+      str_replace(root, 'font-family="[^"]*"', \(match) font)
+    } else {
+      str_replace(root, "^<svg", \(match) str_c("<svg ", font))
+    }
+
+  faces <- .css_faces(family)
+  style <- if (is.null(faces)) "" else str_c("<style>", faces, "</style>")
+
+  str_c(
+    str_sub(svg, 1, span[1, "start"] - 1),
+    root,
+    style,
+    str_sub(svg, span[1, "end"] + 1)
+  )
 }
 
 ### DARK PAIR -------------------------------------------------------------------
