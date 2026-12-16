@@ -3779,3 +3779,147 @@ test_that("easy_out() writes the ggsql plots of a list side by side", {
     c("fig-l-a.svg", "fig-l-a.png", "fig-l-b.svg", "fig-l-b.png")
   )
 })
+
+test_that("easy_out() runs a .ggsql file and names the output after it", {
+  skip_if_not_installed("ggsql")
+
+  src <- withr::local_tempdir()
+  tmp <- withr::local_tempdir()
+  path <- .write_ggsql(src)
+
+  local_mocked_bindings(webshot = \(url, file, ...) .shot_png(file))
+
+  purrr::walk(path, easy_out, dir = tmp, quiet = TRUE, reader = ggsql::duckdb_reader())
+
+  expect_setequal(
+    fs::path_file(fs::dir_ls(fs::path(tmp, "fig-file"))),
+    c("fig-file.svg", "fig-file.png")
+  )
+})
+
+test_that("easy_out() reads the reader of a .ggsql file from easy_out.reader", {
+  skip_if_not_installed("ggsql")
+
+  src <- withr::local_tempdir()
+  tmp <- withr::local_tempdir()
+  path <- .write_ggsql(src)
+
+  withr::local_options(easy_out.reader = ggsql::duckdb_reader())
+  local_mocked_bindings(webshot = \(url, file, ...) .shot_png(file))
+
+  easy_out(path, filename = "fig_opt", dir = tmp, quiet = TRUE)
+
+  expect_true(fs::file_exists(fs::path(tmp, "fig-opt", "fig-opt", ext = "svg")))
+})
+
+test_that("easy_out() writes the .ggsql files of a list side by side", {
+  skip_if_not_installed("ggsql")
+
+  src <- withr::local_tempdir()
+  tmp <- withr::local_tempdir()
+  files <- list(a = .write_ggsql(src, name = "a"), b = .write_ggsql(src, name = "b"))
+
+  local_mocked_bindings(webshot = \(url, file, ...) .shot_png(file))
+
+  easy_out(files, filename = "fig_l", dir = tmp, quiet = TRUE, reader = ggsql::duckdb_reader())
+
+  expect_setequal(
+    fs::path_file(fs::dir_ls(fs::path(tmp, "fig-l"))),
+    c("fig-l-a.svg", "fig-l-a.png", "fig-l-b.svg", "fig-l-b.png")
+  )
+})
+
+test_that("easy_out() checks a .ggsql file under export = FALSE without running it", {
+  skip_if_not_installed("ggsql")
+
+  src <- withr::local_tempdir()
+  path <- .write_ggsql(src)
+
+  log <- new.env()
+  log$n <- 0L
+  reader <- ggsql::custom_reader(\(sql) {
+    log$n <- log$n + 1L
+    data.frame()
+  })
+
+  expect_null(easy_out(path, export = FALSE, quiet = TRUE, reader = reader))
+  expect_identical(log$n, 0L)
+
+  expect_error(
+    easy_out(.write_ggsql(src, "SELECT 1 AS x"), export = FALSE, quiet = TRUE, reader = reader),
+    "no .*VISUALISE",
+    class = "rlang_error"
+  )
+})
+
+test_that("easy_out() refuses a .ggsql file without a reader, before any folder", {
+  src <- withr::local_tempdir()
+  tmp <- withr::local_tempdir()
+  path <- .write_ggsql(src)
+
+  withr::local_options(easy_out.reader = NULL)
+
+  expect_error(easy_out(path, dir = tmp, quiet = TRUE), "easy_out.reader", class = "rlang_error")
+  expect_error(
+    easy_out(path, export = FALSE, quiet = TRUE, reader = "duckdb"),
+    "must be a ggsql reader"
+  )
+  expect_length(fs::dir_ls(tmp), 0L)
+})
+
+test_that("easy_out() refuses a .ggsql path that names no file", {
+  tmp <- withr::local_tempdir()
+
+  expect_error(
+    easy_out(fs::path(tmp, "absent.ggsql"), quiet = TRUE, reader = .make_fake_reader()),
+    "does not exist",
+    class = "rlang_error"
+  )
+})
+
+test_that("easy_out() refuses an invalid .ggsql query, naming the file", {
+  skip_if_not_installed("ggsql")
+
+  src <- withr::local_tempdir()
+  tmp <- withr::local_tempdir()
+  path <- .write_ggsql(src, "SELECT 1 AS x VISUALISE x DRAW pointz", name = "bad")
+
+  expect_error(
+    easy_out(path, dir = tmp, quiet = TRUE, reader = .make_fake_reader()),
+    "bad.ggsql.*not a valid ggsql query",
+    class = "rlang_error"
+  )
+  expect_length(fs::dir_ls(tmp), 0L)
+})
+
+test_that("easy_out() names the .ggsql file when the database refuses it, before any folder", {
+  skip_if_not_installed("ggsql")
+
+  src <- withr::local_tempdir()
+  tmp <- withr::local_tempdir()
+  path <- .write_ggsql(src, name = "dead")
+  reader <- ggsql::custom_reader(\(sql) stop("no such table"))
+
+  expect_error(
+    easy_out(path, dir = tmp, quiet = TRUE, reader = reader),
+    "could not run .*dead.ggsql",
+    class = "rlang_error"
+  )
+  expect_length(fs::dir_ls(tmp), 0L)
+})
+
+test_that("easy_out() refuses a string that is not a .ggsql path, and a slide of one", {
+  src <- withr::local_tempdir()
+  path <- .write_ggsql(src)
+
+  expect_error(
+    easy_out("fig.sql", filename = "f", export = FALSE, quiet = TRUE),
+    "must be a gt/gtsummary",
+    class = "rlang_error"
+  )
+  expect_error(
+    easy_out(path, pptx = TRUE, export = FALSE, quiet = TRUE, reader = .make_fake_reader()),
+    "only covers a plot or a grid grob",
+    class = "rlang_error"
+  )
+})

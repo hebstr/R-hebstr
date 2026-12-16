@@ -223,6 +223,18 @@
   )
 }
 
+.write_ggsql <- \(
+  dir,
+  query = "SELECT 1 AS x, 2 AS y VISUALISE x, y DRAW point",
+  name = "fig_file"
+) {
+  path <- fs::path(dir, name, ext = "ggsql")
+  writeLines(query, path)
+  path
+}
+
+.make_fake_reader <- \() structure(new.env(), class = c("Reader", "R6"))
+
 .make_fake_spec <- \(origin = "ggsql") {
   maker <- new.env()
   attr(maker, "name") <- origin

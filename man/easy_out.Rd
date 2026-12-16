@@ -20,7 +20,8 @@ easy_out(
   pair = getOption("easy_out.pair", default = FALSE),
   quiet = getOption("easy_out.quiet", default = FALSE),
   export = getOption("easy_out.export", default = !.is_docx()),
-  web_fonts = .web_fonts()
+  web_fonts = .web_fonts(),
+  reader = getOption("easy_out.reader")
 )
 }
 \arguments{
@@ -32,6 +33,10 @@ htmlwidget (a \code{\link[reactable:reactable]{reactable::reactable()}}, say), \
 \code{\link[=get_xlsx]{get_xlsx()}} returns, \code{hebstr_diagram} (what \code{\link[=easy_diagram]{easy_diagram()}}
 returns), or ggsql plot (what \code{\link[ggsql:ggsql_execute]{ggsql::ggsql_execute()}} returns), written
 like a ggplot as an SVG and a PNG.
+
+The path to a \code{.ggsql} file is run through \code{reader}, and the plot it
+draws is written as a ggsql plot, named after the file unless \code{filename}
+is given.
 
 A bare named list of such objects is written element by element, each
 file taking \code{sep} and the element name after \code{filename}, all of them
@@ -168,6 +173,11 @@ another family; build them with \code{woff2} given as a \verb{data:} URI rather 
 \code{embed = TRUE}, which re-emits the face as uncompressed TTF. A diagram
 and a ggsql plot ignore it: their SVG carries the face the package
 bundles for the resolved family, when it ships one, whatever this says.}
+
+\item{reader}{The ggsql reader a \code{.ggsql} file passed as \code{x} is run
+through, such as one \code{\link[ggsql:custom_reader]{ggsql::custom_reader()}} builds over a DBI
+connection. Defaults to \code{getOption("easy_out.reader")}, so a script
+writing several files sets it once. Ignored for any other \code{x}.}
 }
 \value{
 \code{NULL} (invisibly). Called for its side effects.
@@ -197,6 +207,13 @@ in place of the \code{sans-serif} ggsql writes. Its PNG is drawn by Chrome from
 that SVG, \code{px} pixels high, and neither \code{crop} nor the slide of \code{pptx}
 applies to it.
 
+A \code{.ggsql} file is read and checked by \code{\link[ggsql:ggsql_validate]{ggsql::ggsql_validate()}} whether or
+not the export is decided, so a Word render refuses a missing file, a
+missing reader, an invalid query or one without a \code{VISUALISE} clause as a
+plain run does. Only the run that writes executes it, through
+\code{\link[ggsql:ggsql_execute]{ggsql::ggsql_execute()}}, and a query the database refuses aborts before
+any folder is created.
+
 In a remote session, the exported file lives on the server while the
 browser runs on the local machine, so a file path cannot be opened.
 \code{easy_out()} then serves \code{dir} over HTTP on the loopback interface and
@@ -216,6 +233,7 @@ easy_out(my_plot)
 easy_out(my_table, suffix = "v2", quiet = TRUE)
 easy_out(get_xlsx(list(iris = iris)), filename = "tables")
 easy_out(list(os = p1, pfs = p2), filename = "fig_surv")
+easy_out("plots/visits.ggsql", reader = ggsql::duckdb_reader("study.duckdb"))
 
 # a Word file of every table of scripts/, beside the HTML and PNG of a
 # plain run: hebstr.docx picks the flextable branch, easy_out.export says

@@ -146,6 +146,11 @@ Options and the variable classification cache now live in an internal package st
   The SVG takes the session font, and the face the package bundles for it, in place of the `sans-serif` ggsql writes; `pair = TRUE` writes the dark twin as for a plot.
   ggsql is a suggested package, claimed only once the export is decided, so a Word render that writes nothing does not need it; `crop` does not apply, and `pptx = TRUE` aborts.
 
+- `easy_out()` also takes the path to a `.ggsql` file, runs it through the new `reader` argument and writes the plot it draws, named after the file: `easy_out("ggsql/visits.ggsql", reader = reader)`.
+  `reader` defaults to `getOption("easy_out.reader")`, so a script writing several files sets it once, and a bare named list of paths is written like a list of plots.
+  The file is checked by `ggsql::ggsql_validate()` under a Word render too, so a missing file, a missing reader, an invalid query or one without `VISUALISE` fail the same way whether or not anything is written; a path ggsql has to check needs ggsql installed even then.
+  A query the database refuses aborts with the file's name before any folder is created; a `.sql` file is not taken, a table going through `ggsql::ggsql_execute_sql()` and `tbl_format()`.
+
 - `tbl_caption()` sets the caption of a `gt_tbl` or a `flextable` after `tbl_format()`, for a caption that belongs to the document rather than to the script building the table.
   On a `flextable` it gives the caption the typography `theme_ft()` sets, where a bare `flextable::set_caption()` left it to the `Table Caption` style of whatever template writes the document.
 

@@ -18,6 +18,10 @@
 #'   returns), or ggsql plot (what [ggsql::ggsql_execute()] returns), written
 #'   like a ggplot as an SVG and a PNG.
 #'
+#'   The path to a `.ggsql` file is run through `reader`, and the plot it
+#'   draws is written as a ggsql plot, named after the file unless `filename`
+#'   is given.
+#'
 #'   A bare named list of such objects is written element by element, each
 #'   file taking `sep` and the element name after `filename`, all of them
 #'   sharing the folder the list derives. The names are folded into kebab-case
@@ -138,6 +142,10 @@
 #'   `embed = TRUE`, which re-emits the face as uncompressed TTF. A diagram
 #'   and a ggsql plot ignore it: their SVG carries the face the package
 #'   bundles for the resolved family, when it ships one, whatever this says.
+#' @param reader The ggsql reader a `.ggsql` file passed as `x` is run
+#'   through, such as one [ggsql::custom_reader()] builds over a DBI
+#'   connection. Defaults to `getOption("easy_out.reader")`, so a script
+#'   writing several files sets it once. Ignored for any other `x`.
 #'
 #' @details
 #' A diagram is rendered with Pele through Node.js 20 or later, so `easy_out()`
@@ -153,6 +161,13 @@
 #' in place of the `sans-serif` ggsql writes. Its PNG is drawn by Chrome from
 #' that SVG, `px` pixels high, and neither `crop` nor the slide of `pptx`
 #' applies to it.
+#'
+#' A `.ggsql` file is read and checked by [ggsql::ggsql_validate()] whether or
+#' not the export is decided, so a Word render refuses a missing file, a
+#' missing reader, an invalid query or one without a `VISUALISE` clause as a
+#' plain run does. Only the run that writes executes it, through
+#' [ggsql::ggsql_execute()], and a query the database refuses aborts before
+#' any folder is created.
 #'
 #' In a remote session, the exported file lives on the server while the
 #' browser runs on the local machine, so a file path cannot be opened.
@@ -176,6 +191,7 @@
 #' easy_out(my_table, suffix = "v2", quiet = TRUE)
 #' easy_out(get_xlsx(list(iris = iris)), filename = "tables")
 #' easy_out(list(os = p1, pfs = p2), filename = "fig_surv")
+#' easy_out("plots/visits.ggsql", reader = ggsql::duckdb_reader("study.duckdb"))
 #'
 #' # a Word file of every table of scripts/, beside the HTML and PNG of a
 #' # plain run: hebstr.docx picks the flextable branch, easy_out.export says
@@ -202,7 +218,8 @@ easy_out <- \(
   pair = getOption("easy_out.pair", default = FALSE),
   quiet = getOption("easy_out.quiet", default = FALSE),
   export = getOption("easy_out.export", default = !.is_docx()),
-  web_fonts = .web_fonts()
+  web_fonts = .web_fonts(),
+  reader = getOption("easy_out.reader")
 ) {
   if (!is_bool(quiet)) {
     cli_abort("{.arg quiet} must be {.code TRUE} or {.code FALSE}.")
@@ -243,6 +260,7 @@ easy_out <- \(
   label <- as_label(x_expr)
 
   is_list <- is_bare_list(x)
+  query <- NULL
 
   if (is_list) {
     leaves <- .out_leaves(x, sep)
@@ -264,8 +282,20 @@ easy_out <- \(
     for (i in seq_along(leaves)) {
       .out_check(leaves[[i]], pptx, names(leaves)[[i]])
     }
+
+    for (leaf in leaves) {
+      if (.is_ggsql_file(leaf)) {
+        .ggsql_query(leaf, reader)
+      }
+    }
   } else {
     .out_check(x, pptx, label)
+
+    if (.is_ggsql_file(x)) {
+      query <- .ggsql_query(x, reader)
+      label <- fs::path_file(x)
+      filename <- filename %||% as.character(fs::path_ext_remove(fs::path_file(x)))
+    }
 
     if (is.null(filename)) {
       filename <- .out_label(x_expr)
@@ -282,6 +312,10 @@ easy_out <- \(
 
   if (pptx) {
     check_installed("rvg", reason = "to write a PPTX slide.")
+  }
+
+  if (!is.null(query)) {
+    x <- .ggsql_run(reader, query, x)
   }
 
   has_diagram <-
@@ -341,7 +375,8 @@ easy_out <- \(
           pair = !!pair,
           quiet = !!quiet,
           export = !!export,
-          web_fonts = !!web_fonts
+          web_fonts = !!web_fonts,
+          reader = !!reader
         )),
         env = frame
       )
@@ -755,11 +790,12 @@ easy_out <- \(
       )
     ) ||
     grid::is.grob(x) ||
-    .is_ggsql(x)
+    .is_ggsql(x) ||
+    .is_ggsql_file(x)
 
   if (!is_supported) {
     cli_abort(c(
-      "{.strong {label}} must be a gt/gtsummary/flextable, ggplot, ggsql, grid grob, diagram, widget, or workbook object, or a named list of them",
+      "{.strong {label}} must be a gt/gtsummary/flextable, ggplot, ggsql, grid grob, diagram, widget, or workbook object, the path to a {.file .ggsql} file, or a named list of them",
       "i" = "Received object of class: {.cls {class(x)}}"
     ))
   }
@@ -1313,6 +1349,56 @@ browse_stop <- \() {
   enclos <- get0(".__enclos_env__", envir = x, inherits = FALSE)
 
   is.environment(enclos) && identical(environmentName(parent.env(enclos)), "ggsql")
+}
+
+.is_ggsql_file <- \(x) {
+  is_scalar_character(x) && !is.na(x) && fs::path_ext(x) %in% "ggsql"
+}
+
+.ggsql_query <- \(path, reader) {
+  if (!fs::file_exists(path)) {
+    cli_abort("{.file {path}} does not exist.")
+  }
+
+  if (!inherits(reader, "Reader") || !inherits(reader, "R6")) {
+    cli_abort(c(
+      "{.arg reader} must be a ggsql reader to run {.file {path}}.",
+      "i" = "Received object of class: {.cls {class(reader)}}",
+      "i" = "Pass one built by ggsql, such as {.fn ggsql::custom_reader} or {.fn ggsql::duckdb_reader}, or set {.code options(easy_out.reader = )} once for the session."
+    ))
+  }
+
+  check_installed("ggsql", reason = "to run a .ggsql file.")
+
+  query <- str_c(readLines(path, warn = FALSE), collapse = "\n")
+  check <- ggsql::ggsql_validate(query)
+
+  if (!isTRUE(check$valid)) {
+    errors <- check$errors$message
+
+    cli_abort(c(
+      "{.file {path}} is not a valid ggsql query.",
+      set_names(str_c("{errors[[", seq_along(errors), "]]}"), rep("x", length(errors)))
+    ))
+  }
+
+  if (!isTRUE(check$has_visual)) {
+    cli_abort(c(
+      "{.file {path}} has no {.code VISUALISE} clause, so it draws no plot.",
+      "i" = "A table goes through {.fn ggsql::ggsql_execute_sql}, then {.fn tbl_format}."
+    ))
+  }
+
+  query
+}
+
+.ggsql_run <- \(reader, query, path) {
+  frame <- current_env()
+
+  tryCatch(
+    ggsql::ggsql_execute(reader, query),
+    error = \(cnd) cli_abort("ggsql could not run {.file {path}}.", parent = cnd, call = frame)
+  )
 }
 
 .ggsql_svg <- \(x, width = NULL, height = NULL, family = NULL) {
